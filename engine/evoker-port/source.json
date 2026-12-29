@@ -6,17 +6,20 @@
   "files": {
     "LICENSE-ARTEX": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
     "LICENSE-NORMA": "930307fe92c0cdd524172effd340e5177b4e054d8576735db4e0b08f69ac6ba9",
-    "overlay/agent/evoker_hosted.go": "bfea75e5d754f6573a6dde7c2774733432364a4748e0709451432fcc1cc6edcf",
+    "overlay/agent/evoker_hosted.go": "3f9d4f58d2af2fcaf81f64ab805b76175fa84a9ab5039263ed357d500d24b94d",
     "overlay/agent/evoker_hosted_test.go": "580c4eccb6831ecbf0980650a018cd0e0dba049e5a8d61fa52bdeaeeb439a7f9",
-    "patches/hosted.patch": "01860c76273240c9ae35ef9dafc6cb988666195b1c71822d77a304f4e71fc536",
+    "patches/hosted.patch": "6a90f78830ea2ca3b738e4f06cbad35c0d965c4b894a9d0f583e148487ec3e25",
     "patches/norma-small-context.patch": "fe788d7b275257cfad1ce5323a45ff71d677fc3156f69303a5534b0070fc3a54",
-    "overlay/agent/evoker_inspection.go": "44ed91929029457e95a43eecf3e2b55fd908eb05375c61e84b4759827c090a0c",
-    "prepare.mjs": "68dbdf10902bb440c1e894f9e949aedde2d179a51ca48e02050747f604023275",
+    "overlay/agent/evoker_inspection.go": "dcea401f8d90d3841b15a530054a36c10a37b495b50dca3ff0bab0bd8b729f62",
+    "prepare.mjs": "e5a48c7c9cd9e35edb0d4eebf665587dbb20757373fed7199a6bc342ebed15f1",
     "overlay/cmd/evoker/main.go": "6e0c5ab546e73ed96bf2fb3dd19d5b0bd4a2d692341af755ac3e75c6fc1bc956",
-    "overlay/server/evoker_hosted.go": "af8629bc80477d7deeda67431e38e7dce9446a543aedc4f01d698480bc8b122c",
-    "runtime/supervisor.py": "268b837c82f2b9d1ed31760fd02a9f19d40cf4b22bb27494f2e04e3b046426fe",
+    "overlay/server/evoker_hosted.go": "0dd766a4d616a55ab0cf94755adc25b5e1aec669217e9ca3c000b89540aa4174",
+    "runtime/supervisor.py": "32b49701e73b3c910a9ebce20f163ec04b38de4b49407f6fb644fc558a9f73f2",
     "runtime/mailbox.py": "643d02de43ed7ad227f14257e1d063d855f662b245a127542b8de9b6d78b2fb3",
     "build-runtime.py": "139cb6b187ef3c5e74a14382b029d426b1c26978b40d4086733e74fd9a486637",
-    "package-appset.py": "66cf0c2eb2c058faa6903a725d6b1dffa14cc8b213d121da391ecf2985b4ea33"
+    "package-appset.py": "66cf0c2eb2c058faa6903a725d6b1dffa14cc8b213d121da391ecf2985b4ea33",
+    "norma-copy.mjs": "0233064e8e31f3a24754dca075b022124d7ea518a00d9880591685b3ea2bc3cb",
+    "overlay/agent/evoker_worker.go": "f918e94330dff371570452e95fa642098bd8f29f2da8e4b100d6fc694e468817",
+    "overlay/agent/evoker_worker_test.go": "174d99e5cc2ada5b75525ad122193bd7a6c10ae3bff724b1fb3747bd247fcfd3"
   }
 }

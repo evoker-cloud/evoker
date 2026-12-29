@@ -119,6 +119,20 @@ func evokerRole(ctx context.Context, role string) context.Context {
 
 var evokerPermit = make(chan struct{}, 1)
 
+// Both model and inspection calls use the same one-slot supervisor mailbox.
+// Wait on the run context before starting the individual HTTP timeout.
+func evokerAcquire(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	select {
+	case evokerPermit <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 type evokerBody struct {
 	io.ReadCloser
 	once sync.Once
@@ -162,10 +176,8 @@ func evokerRoundTrip(base http.RoundTripper, req *http.Request) (*http.Response,
 	if !map[string]bool{"goals": true, "planner": true, "worker": true, "mainagent": true, "reporter": true, "retester": true, "compaction": true}[role] {
 		return nil, errors.New("evoker agent role required")
 	}
-	select {
-	case evokerPermit <- struct{}{}:
-	case <-req.Context().Done():
-		return nil, req.Context().Err()
+	if err := evokerAcquire(req.Context()); err != nil {
+		return nil, err
 	}
 	req = req.Clone(req.Context())
 	req.Header.Set("Authorization", "Bearer "+token)

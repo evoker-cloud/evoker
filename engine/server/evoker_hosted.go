@@ -89,8 +89,10 @@ func (s *Server) hostedFindings(task *Task, hosts []string) ([]HostedFinding, er
 				}
 			}
 		}
-		// Missing asset associations remain unexported rather than assigning a
-		// finding to a target that ARTEX did not identify.
+		// A persisted finding must never silently become a clean assessment.
+		if len(resources) == 0 {
+			return nil, errors.New("finding has no approved resource")
+		}
 		for resource := range resources {
 			title := row.Name
 			if title == "" {
@@ -181,6 +183,26 @@ func RunHosted(parent context.Context, dataDir string, plan HostedPlan, activate
 		return err
 	}
 	defer s.engine.StopTask(task.ID)
+	// Use only the exact, pre-authorized HTTPS services in this private DB.
+	// Resolve them before starting any agents so every role sees the same IDs.
+	taskID, err := strconv.ParseInt(task.ID, 10, 64)
+	if err != nil || taskID <= 0 {
+		return errors.New("invalid hosted task")
+	}
+	approved := make(map[int64]string)
+	for _, host := range plan.Hosts {
+		resource := "https://" + host
+		id, err := s.m.Assets().UpsertHTTPService(db.UpsertHTTPServiceReq{URL: resource, TaskID: taskID})
+		if err != nil || id <= 0 {
+			return errors.New("could not register approved service")
+		}
+		approved[id] = resource
+	}
+	release, err := agent.EvokerRegisterAssets(approved)
+	if err != nil {
+		return err
+	}
+	defer release()
 	for _, host := range plan.Hosts[1:] {
 		s.seed(task, "https://"+host)
 	}

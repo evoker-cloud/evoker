@@ -10,6 +10,7 @@ import ctypes
 import os
 import pathlib
 import resource
+import select
 import signal
 import subprocess
 import threading
@@ -27,6 +28,11 @@ deadline = time.time() + 30
 state = 'starting'
 events = []
 pending = {}
+# Never revive a request after its caller disconnected. Once a request
+# crossed the controller boundary, failing the run also cancels pending jobs.
+abandoned = threading.Event()
+INSPECTION_WAIT = 28  # below the caller's 30s HTTP timeout
+POLL_VERSION = 2
 child = None
 database = None
 activated = False
@@ -130,6 +136,39 @@ def terminate_children():
                     pass
 
 
+def live(item):
+    """Called under lock. A consumed HTTP/1.0 body cannot have further input."""
+    if item['ready'].is_set():
+        return False
+    try:
+        readable, _, exceptional = select.select([item['socket']], [], [item['socket']], 0)
+        connected = not readable and not exceptional
+    except (OSError, ValueError):
+        connected = False
+    if (connected and not shutdown.is_set() and time.time() < deadline
+            and time.monotonic() < item['expires'] and state == 'running'):
+        return True
+    if item['dispatched']:
+        abandoned.set()
+    item['ready'].set()
+    return False
+
+
+def poll_request():
+    """Never expose work after cancellation, timeout, or a terminal run."""
+    if abandoned.is_set():
+        return None, 0
+    for item in pending.values():
+        if live(item):
+            remaining = min(deadline - time.time(), item['expires'] - time.monotonic())
+            ttl_ms = int(remaining * 1000)
+            if ttl_ms <= 0:
+                return None, 0
+            item['dispatched'] = True
+            return item['request'], ttl_ms
+    return None, 0
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.0'
 
@@ -147,6 +186,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         global activated
         try:
+            started = time.monotonic()
             self.connection.settimeout(5)
             length = int(self.headers.get('Content-Length', '0'))
             if not 0 < length <= MAX_REQUEST:
@@ -179,15 +219,21 @@ class Handler(BaseHTTPRequestHandler):
                     # Do not announce completion before all findings/events have
                     # been drained by the durable controller.
                     public_state = state if cursor == len(events) else 'running'
-                    request = next((r['request'] for r in pending.values() if not r['ready'].is_set()), None) if state == 'running' else None
-                    result = {'state': public_state, 'cursor': cursor, 'records': batch, 'request': request}
+                    # A batch must commit before any new work is offered.
+                    request, ttl = poll_request() if not batch else (None, 0)
+                    result = {'state': public_state, 'cursor': cursor, 'records': batch,
+                              'mailboxVersion': POLL_VERSION, 'abandoned': abandoned.is_set(),
+                              'request': request, 'requestTtlMs': ttl}
                 return self.send_json(200, result)
             if self.path == '/control/reply':
                 if set(value) != {'id', 'status', 'body'} or type(value['status']) is not int or not 200 <= value['status'] <= 599:
                     raise ValueError('invalid_reply')
                 with lock:
                     item = pending.get(value['id'])
-                    if item and not item['ready'].is_set():
+                    if item and live(item):
+                        # The broker has finished. Free the slot before the
+                        # client can read the reply and submit its next call.
+                        pending.pop(value['id'])
                         item['response'] = value
                         item['ready'].set()
                 return self.send_json(200, {'ok': True})
@@ -197,15 +243,27 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(409, {'error': {'message': 'Assessment inactive'}})
             key = str(uuid.uuid4())
             request = {'id': key, 'path': self.path, 'role': self.headers.get('X-Evoker-Agent-Role', 'worker'), 'body': value}
-            item = {'request': request, 'ready': threading.Event()}
+            expires = started + (INSPECTION_WAIT if self.path == '/v1/security/inspect' else 900)
+            item = {'request': request, 'ready': threading.Event(), 'socket': self.connection,
+                    'expires': expires, 'dispatched': False}
+            # There is only one controller permit. Backpressure at intake
+            # prevents work from waiting behind an unbounded model response.
             with lock:
-                if len(pending) >= 4:
-                    return self.send_json(429, {'error': {'message': 'Assessment busy'}})
-                pending[key] = item
+                inactive = abandoned.is_set() or not live(item)
+                busy = bool(pending)
+                if not inactive and not busy:
+                    pending[key] = item
+            if inactive:
+                return self.send_json(409, {'error': {'message': 'Assessment inactive'}})
+            if busy:
+                return self.send_json(429, {'error': {'message': 'Assessment busy'}})
             try:
-                while not item['ready'].wait(.25):
-                    if shutdown.is_set() or time.time() >= deadline:
-                        return self.send_json(503, {'error': {'message': 'Assessment stopped'}})
+                while not item['ready'].wait(.1):
+                    with lock:
+                        if not live(item):
+                            break
+                if 'response' not in item:
+                    return self.send_json(503, {'error': {'message': 'Request abandoned'}})
                 response = item['response']
                 # The controller returns an OpenAI completion. Convert its
                 # already-validated result to the stream expected by Norma.

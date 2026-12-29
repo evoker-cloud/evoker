@@ -17,7 +17,7 @@ import (
 )
 
 func evokerHostedTools(agentKey string, base []actool.CoreTool) []actool.CoreTool {
-	tools := evokerTools(base)
+	tools := evokerScopedTools(agentKey, evokerTools(base))
 	if EvokerExtraTools != nil {
 		tools = append(tools, EvokerExtraTools(agentKey)...)
 	}
@@ -59,6 +59,10 @@ func evokerInspectionTool() actool.CoreTool {
 			// gateway's five-second network timeout. The gateway still enforces
 			// its deadline and authority independently; never replay unknown work.
 			client := http.Client{Transport: transport, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+			if err := evokerAcquire(ctx); err != nil {
+				return actool.Result{}, err
+			}
+			defer func() { <-evokerPermit }()
 			resp, err := client.Do(req)
 			if err != nil {
 				return actool.Errorf("Inspection unavailable"), nil

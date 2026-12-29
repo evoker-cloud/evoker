@@ -37,3 +37,17 @@ The exact source snapshot is fingerprinted by `engine/SOURCE-FILES.json`.
 `engine/evoker-port/runtime-image.json` identifies the historical tested image;
 that local image reference is not a public download. The build recipe includes
 the source inputs required to construct the runtime.
+
+## Mailbox version 2
+
+Each poll returns `mailboxVersion: 2` and an `abandoned` boolean, including
+before activation. A request includes a positive `requestTtlMs` in the same
+poll response. Subtract the time spent polling before dispatch. Stop a run on
+abandonment or protocol mismatch. A late reply cannot revive a cancelled call.
+One permit covers both kinds of request until the response is consumed or
+closed. The supervisor still rejects a second outstanding request.
+
+The worker uses a short read-only prompt and six tools. The server registers the
+approved HTTPS services first. `list_assets` returns the ID to origin mapping.
+Every finding needs the matching asset IDs and direct evidence. A failed
+association must be corrected before saving the finding.
