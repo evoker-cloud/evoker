@@ -16,6 +16,9 @@ node integrations/artex/prepare.mjs /tmp/evoker-artex-build
 The destination must not exist. The script verifies the local artifact hashes,
 checks out the exact upstream revision, copies Norma into a private directory,
 applies both patches, and builds `cmd/evoker`. It does not execute the harness.
+The build checks the complete Norma compaction file against pinned digests
+before and after patching. A skipped patch fails the build even if the patch
+command exits successfully. The module cache stays read-only.
 Do not use the original `cmd/artex` application for hosted assessments.
 
 `cmd/evoker` accepts a plan JSON path and private data directory. It initializes
@@ -37,6 +40,26 @@ Shell commands, filesystem tools, arbitrary HTTP, MCP discovery, automatic
 network enrichment, the original web frontend, and admin endpoints are not
 available through this entrypoint. Application tool filtering does not replace
 OS and network isolation.
+
+## Mailbox compatibility and regression checks
+
+The controller requires mailbox version 2 before activation. The supervisor
+accepts one outstanding request and returns HTTP 429 immediately to concurrent
+callers. It drops a disconnected caller before dispatch. If the caller leaves
+after dispatch, the next poll reports abandonment so the controller can stop
+the run and cancel pending charges. This does not reverse settled usage.
+
+A controller release does not replace the sandbox image. Keep admissions closed
+until the corresponding image, source offer and qualification have been verified.
+Earlier image receipts describe the earlier build and must stay intact.
+
+Run the following checks from the repository root with Node, Git, Go and Python.
+They use a private copy of the pinned module and a loopback HTTP server.
+
+```sh
+node --test integrations/artex/norma-copy.test.mjs
+python3 -B -m unittest discover -s integrations/artex/runtime -v
+```
 
 ## Updates
 
@@ -98,3 +121,17 @@ Use the source directory and image manifest from the exact reviewed build.
 The packager rejects changed revisions, patches, overlays and artifact hashes.
 Publish the resulting archive and a visible source link before customer access;
 generating an archive locally does not fulfill that publication requirement.
+
+## Worker and mailbox release checks
+
+The hosted worker uses existing verified assets. The entrypoint registers their
+service IDs before the first model call. The registry rejects missing or unknown
+IDs at the write boundary, and export fails if a stored finding cannot be
+associated with an approved resource. The hosted worker has no asset insertion
+or trace search tools. Model and inspection requests share a cancellation-aware
+permit held until the response is consumed or closed.
+
+Before rollout run `node scripts/check-engine-release.mjs` in the Cloud checkout.
+It compares the verified image receipt with the source files and deployment pins.
+Keep qualification evidence tied to the exact runtime. Verify a real worker can
+return a version 2 ready response before activating it.
